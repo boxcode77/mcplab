@@ -1,5 +1,13 @@
 # MCPLab
 
+![versione](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=v*&label=versione&color=brightgreen)
+
+![host](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=host-v*&label=&color=informational)
+![engine](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=engine-v*&label=&color=informational)
+![datetime-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=datetime-srv-v*&label=&color=informational)
+![meteo-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=meteo-srv-v*&label=&color=informational)
+![memoria-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=memoria-srv-v*&label=&color=informational)
+
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)
 ![MLX](https://img.shields.io/badge/MLX-local%20inference-blue)
 ![mlx-openai-server](https://img.shields.io/badge/mlx--openai--server-1.8.1-green)
@@ -172,6 +180,11 @@ sono ammesse.
 - Si alza la versione **solo del componente cambiato**. Per un server, cambiare nomi o parametri
   dei tool è una modifica incompatibile.
 - Tag git per componente: `host-v0.1.0`, `engine-v0.1.0`, `meteo-srv-v0.1.0`, …
+- Tag del progetto: `vX.Y.Z` (senza prefisso), sul commit di un insieme di componenti che funziona;
+  il messaggio elenca le versioni dei componenti. Si alza del livello più alto fra le modifiche
+  dei componenti inclusi.
+- I badge in cima a questa pagina leggono da GitHub l'ultimo tag di ogni serie: dopo una nuova
+  versione serve il tag e il push con `--follow-tags`.
 
 ## Test
 
