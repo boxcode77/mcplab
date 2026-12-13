@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+logs/
+.engine.pid
+.DS_Store
+*.egg-info/
+*.bak
+
+# clone di terzi con il proprio git (LexCraft-IT): si aggiorna a parte con git pull
+mcp-servers/mcp-legal-it/
+
+# clone di terzi con il proprio git (microsoft/markitdown): si aggiorna a parte con git pull
+mcp-servers/markitdown/
+
+# archivio del server memoria (dati personali, fuori dal repo)
+mcp-servers/memoria-srv/data/
+
+# eventuali istruzioni di Claude Code
+CLAUDE.md
+.claude/
+
+# prompt e regole personali (nel repo solo default.md e default.guard.yaml)
+hosts/python/prompts/*
+!hosts/python/prompts/default.md
+!hosts/python/prompts/default.guard.yaml

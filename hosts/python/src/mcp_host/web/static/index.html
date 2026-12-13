@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP host — tool e chat</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --border: #dde1e7;
+    --accent: #2f6fde; --accent-soft: #e8f0fd; --ok: #1f8a4c; --warn: #b26b00; --err: #c4362c; --err-soft: #fdecea;
+    --code: #f1f3f6; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1c2027; --text: #e4e7ec; --muted: #98a2b3; --border: #2e343e;
+      --accent: #6b9cf0; --accent-soft: #233350; --ok: #4cc283; --warn: #e3a33b; --err: #f07167; --err-soft: #3a2326;
+      --code: #252a33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 10px 16px;
+           border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .totals { color: var(--muted); }
+  header .spacer { flex: 1; }
+  header .dirty { color: var(--err); font-size: 13px; }
+  header { align-items: center; flex-wrap: wrap; }
+  .toast.ok { background: var(--ok); }
+  main { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 45px); }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    aside { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+
+  /* elenco */
+  aside { border-right: 1px solid var(--border); background: var(--panel); display: flex;
+          flex-direction: column; min-height: 0; }
+  .filters { padding: 10px 12px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
+  .filters input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid var(--border);
+          border-radius: 6px; background: var(--bg); color: var(--text); }
+  .filters label { color: var(--muted); font-size: 13px; }
+  #list { overflow-y: auto; flex: 1; }
+  .server { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 12px;
+            text-transform: uppercase; letter-spacing: .04em; color: var(--muted); position: sticky; top: 0;
+            background: var(--panel); cursor: pointer; user-select: none; border-bottom: 1px solid var(--border); }
+  .server:hover { color: var(--text); }
+  .server .caret { display: inline-block; transition: transform .12s; }
+  .server.open .caret { transform: rotate(90deg); }
+  .server .sname { flex: 1; }
+  .server .count { text-transform: none; letter-spacing: 0; }
+  .server .sver, header .hver { font-weight: normal; text-transform: none; letter-spacing: 0; opacity: .6; font-size: 11px; }
+  .server.failed { color: var(--err); cursor: default; }
+  .srv-error { padding: 4px 12px 8px 26px; color: var(--err); font-size: 12px; white-space: pre-wrap; }
+  .srv-warn { padding: 2px 12px 6px 26px; color: var(--muted); font-size: 12px; }
+  .row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center;
+         padding: 6px 12px; cursor: pointer; border-left: 3px solid transparent; }
+  .row:hover { background: var(--bg); }
+  .row.sel { background: var(--accent-soft); border-left-color: var(--accent); }
+  .row .name { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis;
+               white-space: nowrap; }
+  .row .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tag { font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--code); color: var(--muted); }
+
+  /* dettaglio */
+  section#detail { overflow-y: auto; padding: 16px 20px 40px; min-height: 0; }
+  .empty { color: var(--muted); margin-top: 40px; text-align: center; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .head h2 { font-family: var(--mono); font-size: 18px; margin: 0; }
+  .controls { display: flex; gap: 12px; align-items: center; color: var(--muted); }
+  select, input, textarea, button { font: inherit; color: var(--text); }
+  select, input[type=text], input[type=number], textarea {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+  details.desc { margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  details.desc summary { padding: 8px 12px; cursor: pointer; }
+  details.desc pre { margin: 0; padding: 0 12px 12px; white-space: pre-wrap; font-family: inherit; }
+  form { display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--border);
+         border-radius: 8px; padding: 14px; }
+  .field { display: grid; gap: 4px; }
+  .field .lbl { font-family: var(--mono); font-size: 13px; }
+  .field .lbl .req { color: var(--err); }
+  .field .lbl .type { color: var(--muted); font-family: inherit; font-size: 12px; margin-left: 6px; }
+  .field .help { color: var(--muted); font-size: 12.5px; white-space: pre-wrap; }
+  .field input[type=text], .field input[type=number], .field select, .field textarea { width: 100%; }
+  .field textarea { font-family: var(--mono); font-size: 12.5px; min-height: 64px; resize: vertical; }
+  .field.invalid input, .field.invalid textarea, .field.invalid select { border-color: var(--err); }
+  .field .errmsg { color: var(--err); font-size: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { border: 1px solid var(--border); background: var(--panel); border-radius: 6px;
+           padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .6; cursor: default; }
+  pre.args { margin: 0; padding: 8px 10px; background: var(--code); border-radius: 6px;
+             font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .result { margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  .result.error { border-color: var(--err); background: var(--err-soft); }
+  .result .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px;
+                 border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+  .result .bar .status { font-weight: 600; }
+  .result .bar .status.ok { color: var(--ok); } .result .bar .status.err { color: var(--err); }
+  .result .bar .spacer { flex: 1; }
+  .result .body { padding: 12px 16px; overflow-x: auto; }
+  .result .body pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; margin: 0; }
+  .result .body table { border-collapse: collapse; } .result .body td, .result .body th {
+    border: 1px solid var(--border); padding: 3px 6px; }
+  /* schede */
+  .tabs { display: flex; gap: 2px; background: var(--code); padding: 2px; border-radius: 7px; }
+  .tabs button { border: 0; background: transparent; padding: 3px 12px; border-radius: 5px; color: var(--muted); }
+  .tabs button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  body.tab-chat { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  body.tab-chat #toolsView, body:not(.tab-chat) #chatView { display: none; }
+
+  /* chat */
+  #chatView { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .chatbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 16px;
+             border-bottom: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 13px; }
+  .chatbar label { display: inline-flex; gap: 6px; align-items: center; }
+  .chatbar select { max-width: 260px; }
+  .chatbar input[type=number] { width: 76px; }
+  .chatbar .spacer { flex: 1; }
+  .promptname { font-family: var(--mono); font-size: 12px; }
+  .promptname.err { color: var(--err); }
+  .ctx { display: inline-flex; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+  .ctxbar { width: 120px; height: 8px; border-radius: 4px; background: var(--code);
+            border: 1px solid var(--border); overflow: hidden; }
+  .ctxbar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .ctx.warn .ctxbar > span { background: var(--warn); }
+  .ctx.alert .ctxbar > span { background: var(--err); }
+  .ctx.alert #ctxText { color: var(--err); }
+  #messages { flex: 1; overflow-y: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .msg-user { align-self: flex-end; max-width: min(80%, 720px); background: var(--accent); color: #fff;
+              padding: 8px 12px; border-radius: 12px 12px 3px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .turn { max-width: 900px; width: 100%; display: grid; gap: 8px; }
+  .turn .who { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .step { display: grid; gap: 8px; }
+  details.thinking { border-left: 3px solid var(--muted); background: var(--code); border-radius: 6px; }
+  details.thinking summary { padding: 6px 10px; cursor: pointer; color: var(--muted); font-size: 13px; }
+  details.thinking .ttext { padding: 0 12px 10px; white-space: pre-wrap; color: var(--muted); font-size: 13px;
+                            font-style: italic; max-height: 320px; overflow-y: auto; }
+  .answer { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 2px 14px;
+            overflow-x: auto; overflow-wrap: anywhere; }
+  .answer table { border-collapse: collapse; } .answer td, .answer th { border: 1px solid var(--border); padding: 3px 6px; }
+  .answer pre, .tbody pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
+  .attachbar { display: flex; gap: 8px; align-items: center; padding: 6px 16px; font-size: 13px;
+               border-top: 1px solid var(--border); background: var(--accent-soft); }
+  .attachbar button { font-size: 12px; padding: 2px 8px; }
+  .msg-user .att { display: block; font-size: 12px; opacity: .85; margin-top: 4px; }
+  .membar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px;
+            font-size: 12px; color: var(--muted); }
+  .membar input { width: 150px; font-size: 12px; padding: 3px 6px; }
+  .membar button { font-size: 12px; padding: 3px 10px; }
+  .membar .mstat { overflow-wrap: anywhere; }
+  .membar .mstat.err { color: var(--err); }
+  details.compactbox { border: 1px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); }
+  details.compactbox summary { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+  details.compactbox .cbody { padding: 4px 12px 8px; font-size: 13px; }
+  details.compactbox pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  details.toolcard { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  details.toolcard.error { border-color: var(--err); background: var(--err-soft); }
+  details.toolcard summary { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+  details.toolcard .tname { font-family: var(--mono); font-weight: 600; }
+  details.toolcard code { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  details.toolcard .tmeta { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  details.toolcard .tbody { padding: 4px 12px 10px; max-height: 420px; overflow: auto; border-top: 1px solid var(--border); }
+  .tag.video, .tag.estratto { background: var(--accent-soft); color: var(--accent); }
+  .tag.errore { background: var(--err); color: #fff; }
+  .stats { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .note { font-size: 13px; color: var(--muted); } .note.warn { color: var(--err); }
+  .guardline { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .guardline.warn { color: var(--warn); } .guardline.err { color: var(--err); }
+  .answer.blocked { border-left: 3px solid var(--warn); padding-left: 10px; }
+  .guardstate { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-family: var(--mono); }
+  .guardstate.warn #guardText { color: var(--warn); } .guardstate.err #guardText { color: var(--err); font-weight: 600; }
+  .guardstate button { font-size: 12px; padding: 2px 8px; }
+  .chaterr { border: 1px solid var(--err); background: var(--err-soft); color: var(--err); border-radius: 8px;
+             padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .waiting { color: var(--muted); font-size: 13px; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 16px; border: 0;
+              border-radius: 0; border-top: 1px solid var(--border); background: var(--panel); }
+  .composer textarea { flex: 1; resize: none; min-height: 40px; max-height: 200px; }
+  button.danger { background: var(--err); border-color: var(--err); color: #fff; }
+
+  .toast { position: fixed; bottom: 16px; right: 16px; background: var(--err); color: #fff;
+           padding: 8px 12px; border-radius: 6px; display: none; max-width: 420px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MCP host <span class="hver" id="hostVersion"></span></h1>
+  <nav class="tabs">
+    <button type="button" data-tab="tools">Tool</button>
+    <button type="button" data-tab="chat">Chat</button>
+  </nav>
+  <span class="totals" id="totals"></span>
+  <span class="spacer"></span>
+  <span class="dirty" id="dirty" hidden>modifiche non salvate</span>
+  <button type="button" id="reloadBtn" title="Rilegge servers.json e ricollega i server">
+    Ricarica servers.json</button>
+  <button type="button" id="saveBtn" title="Scrive tool attivi e modi di uscita in servers.json">
+    Salva in servers.json</button>
+</header>
+<main id="toolsView">
+  <aside>
+    <div class="filters">
+      <input type="search" id="search" placeholder="Cerca per nome o descrizione…" autocomplete="off">
+      <label><input type="checkbox" id="onlyActive"> solo attivi</label>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section id="detail"><p class="empty">Scegli un tool dall'elenco.</p></section>
+</main>
+<section id="chatView">
+  <div class="chatbar">
+    <label>modello <select id="modelSel"><option>caricamento…</option></select></label>
+    <button type="button" id="modelsBtn" title="Rilegge l'elenco dei modelli dall'engine">↻</button>
+    <label title="enable_thinking: solo per i modelli che lo supportano (Qwen3 ibridi)">
+      <input type="checkbox" id="thinkChk"> ragionamento</label>
+    <label title="Vuoto = default del modello">temperatura
+      <input type="number" id="tempIn" min="0" max="2" step="0.1" placeholder="default"></label>
+    <label title="Vuoto = default del server">max token
+      <input type="number" id="maxTokIn" min="1" step="1" placeholder="default"></label>
+    <span class="ctx" id="ctx" title="Contesto occupato dalla conversazione (prompt + risposta dell'ultimo passo)">
+      <span class="ctxbar" role="progressbar" aria-label="contesto usato" aria-valuemin="0"
+            aria-valuemax="100" aria-valuenow="0"><span id="ctxFill"></span></span>
+      <span id="ctxText">contesto —</span></span>
+    <span class="promptname" id="promptName">prompt —</span>
+    <label title="Controllo sull'input (regole in prompts/<prompt>.guard.yaml): dopo ogni risposta il modello classifica il messaggio; offese = ban, troppi fuori tema o messaggi = solo telefono">
+      <input type="checkbox" id="guardChk" checked> controllo</label>
+    <span class="guardstate" id="guardState">
+      <span id="guardText"></span>
+      <button type="button" id="unbanBtn" hidden title="Toglie il ban e azzera i limiti della conversazione (per le prove)">Sblocca</button>
+    </span>
+    <span class="spacer"></span>
+    <button type="button" id="compactBtn"
+            title="Riassume la conversazione tenendo intere le ultime 2 richieste (parte da solo al 90% del contesto)">
+      Riassumi</button>
+    <button type="button" id="newChatBtn">Nuova conversazione</button>
+  </div>
+  <div id="messages"><p class="empty" id="chatEmpty">Scrivi una domanda: il modello usa i tool attivi.</p></div>
+  <div class="attachbar" id="attachBar" hidden></div>
+  <form class="composer" id="composer">
+    <textarea id="chatInput" rows="1" placeholder="Domanda… (Invio per inviare, Maiusc+Invio a capo · /ricerca testo · /memorizza testo)"></textarea>
+    <button type="submit" class="primary" id="sendBtn">Invia</button>
+  </form>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const MODES = ["modello", "video", "estratto"];
+const state = { tools: [], servers: [], selected: null, view: "auto", open: new Set() }; // open: sezioni aperte
+const $ = (sel, root = document) => root.querySelector(sel);
+const el = (tag, attrs = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+};
+
+function toast(msg, ok = false) {
+  const t = $("#toast"); t.textContent = msg; t.style.display = "block"; t.classList.toggle("ok", ok);
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.style.display = "none"), 4000);
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : res.statusText);
+  return data;
+}
+
+function applyRegistry(data) {
+  state.tools = data.tools;
+  state.servers = data.servers;
+  $("#hostVersion").textContent = data.host_version ? `v${data.host_version}` : "";
+  $("#totals").textContent =
+    `${data.active_count}/${data.tools.length} tool attivi · ~${data.active_tokens} token nel prompt`;
+  chat.activeTokens = data.active_tokens;
+  if (chat.used == null) setContext(null);  // finché non c'è un conteggio vero, segue i tool attivi
+  renderList();
+}
+
+const toolUrl = (t) => `/api/tools/${encodeURIComponent(t.server)}/${encodeURIComponent(t.name)}`;
+const findTool = (q) => state.tools.find((t) => t.qualified === q);
+
+/* ---------- elenco ---------- */
+/* Sezioni per server, chiuse all'avvio. Con una ricerca in corso si aprono
+   da sole quelle che hanno risultati, senza toccare lo stato scelto a mano. */
+function renderList() {
+  const q = $("#search").value.trim().toLowerCase();
+  const only = $("#onlyActive").checked;
+  const list = $("#list"); list.replaceChildren();
+  const groups = new Map(state.servers.map((s) => [s.name, { all: [], shown: [], status: s }]));
+  for (const t of state.tools) {
+    if (!groups.has(t.server)) groups.set(t.server, { all: [], shown: [] });
+    const g = groups.get(t.server); g.all.push(t);
+    if (only && !t.active) continue;
+    if (q && !t.name.toLowerCase().includes(q) && !t.summary.toLowerCase().includes(q)) continue;
+    g.shown.push(t);
+  }
+  for (const [server, g] of groups) {
+    if (g.status?.error) {  // server non partito: sempre visibile, con l'errore
+      list.append(el("div", { class: "server failed" }, el("span", { class: "caret" }, "✕"),
+        el("span", { class: "sname" }, server), el("span", { class: "count" }, "non partito")),
+        el("div", { class: "srv-error" }, g.status.error));
+      continue;
+    }
+    if (!g.shown.length && (q || only)) continue;
+    const open = q ? true : state.open.has(server);
+    const active = g.all.filter((t) => t.active).length;
+    list.append(el("div", { class: "server" + (open ? " open" : ""), role: "button", tabindex: "0",
+      "aria-expanded": String(open), onclick: () => toggleSection(server),
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSection(server); } } },
+      el("span", { class: "caret" }, "▸"),
+      el("span", { class: "sname" }, server, g.status?.version ? el("span", { class: "sver" }, ` ${g.status.version}`) : null),
+      el("span", { class: "count" }, q || only ? `${g.shown.length}` : `${active}/${g.all.length}`)));
+    if (open) {
+      for (const w of g.status?.warnings || []) list.append(el("div", { class: "srv-warn" }, `⚠ ${w}`));
+      for (const t of g.shown) list.append(toolRow(t));
+    }
+  }
+  if (!list.children.length) list.append(el("p", { class: "empty" }, "Nessun tool."));
+}
+
+function toggleSection(server) {
+  if (state.open.has(server)) state.open.delete(server); else state.open.add(server);
+  renderList();
+}
+
+function toolRow(t) {
+    const toggle = el("input", { type: "checkbox", title: "attivo (passato al modello)",
+      checked: t.active, onclick: (e) => e.stopPropagation(),
+      onchange: (e) => setActive(t, e.target.checked) });
+    const mode = t.output !== "modello" ? el("span", { class: "tag" }, t.output) : null;
+    return el("div", {
+      class: "row" + (state.selected === t.qualified ? " sel" : ""), title: t.summary,
+      onclick: () => select(t.qualified),
+    }, toggle, el("span", { class: "name" }, t.name), el("span", { class: "meta" }, mode, ` ~${t.tokens}`));
+}
+
+function setDirty(dirty) { $("#dirty").hidden = !dirty; }
+
+async function setActive(t, active) {
+  try { applyRegistry(await api(`${toolUrl(t)}/active`, { active })); setDirty(true); }
+  catch (e) { toast(e.message); renderList(); }
+  if (state.selected === t.qualified) renderHeadControls();
+}
+
+async function setOutput(t, output) {
+  try { applyRegistry(await api(`${toolUrl(t)}/output`, { output })); setDirty(true); }
+  catch (e) { toast(e.message); }
+}
+
+async function reload() {
+  if (!$("#dirty").hidden && !confirm("Ci sono modifiche non salvate: ricaricando si perdono. Continuare?"))
+    return;
+  const btn = $("#reloadBtn"); btn.disabled = true; btn.textContent = "Ricarico…";
+  try {
+    applyRegistry(await api("/api/reload", {}));
+    await loadActions();
+    setDirty(false);
+    renderDetail();
+    const failed = state.servers.filter((s) => s.error).map((s) => s.name);
+    if (failed.length) toast(`Ricaricato, ma non partiti: ${failed.join(", ")}`);
+    else toast(`Ricaricato: ${state.servers.length} server`, true);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = "Ricarica servers.json"; }
+}
+
+async function save() {
+  try {
+    const r = await api("/api/save", {});
+    setDirty(false);
+    const file = r.path.split("/").pop(), backup = r.backup.split("/").pop();
+    toast(r.changed ? `Salvato in ${file} (copia precedente: ${backup})` : `${file} è già aggiornato`, true);
+  } catch (e) { toast(`Salvataggio non riuscito: ${e.message}`); }
+}
+
+/* ---------- schema -> campi ---------- */
+function fieldSpec(name, prop, required) {
+  let schema = prop, nullable = false;
+  if (prop.anyOf) {
+    const nonNull = prop.anyOf.filter((s) => s.type !== "null");
+    nullable = nonNull.length < prop.anyOf.length;
+    schema = nonNull[0] || {};
+  }
+  let kind = schema.type || "string";
+  if (prop.enum || schema.enum) kind = "enum";
+  else if (kind === "array") kind = ["string", "number", "integer"].includes(schema.items?.type) ? "list" : "json";
+  else if (kind === "object") kind = "json";
+  return { name, prop, schema, kind, nullable, required, itemType: schema.items?.type,
+           hasDefault: "default" in prop, def: prop.default };
+}
+
+function typeLabel(f) {
+  if (f.kind === "enum") return (f.prop.enum || f.schema.enum).map((v) => JSON.stringify(v)).join(" | ");
+  const base = f.kind === "list" ? `array di ${f.itemType}` : f.kind === "json" ? f.schema.type : f.kind;
+  const def = f.hasDefault ? `, default ${JSON.stringify(f.def)}` : "";
+  return `(${base}${f.nullable ? " | null" : ""}${def})`;
+}
+
+function inputFor(f) {
+  const id = `f_${f.name}`;
+  const hasValue = f.hasDefault && f.def !== null;
+  switch (f.kind) {
+    case "enum": {
+      const values = f.prop.enum || f.schema.enum;
+      const blank = !f.required || !f.hasDefault ? [el("option", { value: "" }, "—")] : [];
+      return el("select", { id }, blank, values.map((v) =>
+        el("option", { value: JSON.stringify(v), selected: hasValue && v === f.def }, String(v))));
+    }
+    case "boolean":
+      if (f.nullable || !f.hasDefault) {
+        return el("select", { id }, el("option", { value: "" }, "—"),
+          el("option", { value: "true", selected: f.def === true }, "true"),
+          el("option", { value: "false", selected: f.def === false }, "false"));
+      }
+      return el("label", {}, el("input", { type: "checkbox", id, checked: f.def === true }), " sì");
+    case "number": case "integer":
+      return el("input", { type: "number", id, step: f.kind === "integer" ? "1" : "any",
+                           value: hasValue ? f.def : null, placeholder: f.nullable ? "vuoto = null" : "" });
+    case "list":
+      return el("textarea", { id, placeholder: "un valore per riga" },
+                hasValue ? f.def.join("\n") : "");
+    case "json":
+      return el("textarea", { id, placeholder: f.schema.type === "array" ? "[ … ] JSON" : "{ … } JSON" },
+                hasValue ? JSON.stringify(f.def, null, 2) : "");
+    default:
+      return el("input", { type: "text", id, value: hasValue ? f.def : null, autocomplete: "off" });
+  }
+}
+
+/* Valore di un campo: undefined = non inviare (il server usa il default). */
+function readField(f) {
+  const node = $(`#f_${CSS.escape(f.name)}`);
+  const raw = node.type === "checkbox" ? node.checked : node.value;
+  let value;
+  switch (f.kind) {
+    case "enum": value = raw === "" ? undefined : JSON.parse(raw); break;
+    case "boolean": value = node.type === "checkbox" ? raw : raw === "" ? undefined : raw === "true"; break;
+    case "number": case "integer": {
+      if (raw === "") { value = undefined; break; }
+      value = Number(raw);
+      if (Number.isNaN(value) || (f.kind === "integer" && !Number.isInteger(value)))
+        throw new Error(f.kind === "integer" ? "serve un numero intero" : "serve un numero");
+      break;
+    }
+    case "list": {
+      const items = raw.split("\n").map((s) => s.trim()).filter(Boolean);
+      value = items.length ? items.map((s) => (f.itemType === "string" ? s : Number(s))) : undefined;
+      if (value && value.some((v) => typeof v === "number" && Number.isNaN(v))) throw new Error("solo numeri");
+      break;
+    }
+    case "json":
+      value = raw.trim() === "" ? undefined : JSON.parse(raw); break;
+    default: value = raw === "" ? undefined : raw;
+  }
+  if (value === undefined && f.required) throw new Error(REQUIRED_MSG);
+  if (value !== undefined && f.hasDefault && JSON.stringify(value) === JSON.stringify(f.def) && !f.required)
+    value = undefined; // uguale al default: non serve inviarlo
+  return value;
+}
+
+const REQUIRED_MSG = "obbligatorio";
+
+/* Argomenti dal modulo, o null se qualche campo non va. I campi obbligatori vuoti
+   si segnalano solo dopo il primo tentativo di chiamata (showRequired). */
+function collectArgs(fields, showRequired) {
+  const args = {}; let ok = true;
+  for (const f of fields) {
+    const box = $(`#field_${CSS.escape(f.name)}`);
+    box.classList.remove("invalid"); $(".errmsg", box).textContent = "";
+    try { const v = readField(f); if (v !== undefined) args[f.name] = v; }
+    catch (e) {
+      ok = false;
+      if (e.message === REQUIRED_MSG && !showRequired) continue;
+      box.classList.add("invalid");
+      $(".errmsg", box).textContent = e instanceof SyntaxError ? "JSON non valido" : e.message;
+    }
+  }
+  return ok ? args : null;
+}
+
+/* ---------- dettaglio ---------- */
+function select(qualified) {
+  state.selected = qualified;
+  renderList();
+  renderDetail();
+}
+
+function renderHeadControls() {
+  const t = findTool(state.selected); const box = $("#headControls");
+  if (!t || !box) return;
+  const active = el("label", {}, el("input", { type: "checkbox", checked: t.active,
+    onchange: (e) => setActive(t, e.target.checked) }), " attivo");
+  const output = el("label", {}, "uscita ", el("select", { onchange: (e) => setOutput(t, e.target.value) },
+    MODES.map((m) => el("option", { value: m, selected: m === t.output }, m))));
+  box.replaceChildren(active, output, el("span", {}, `~${t.tokens} token`));
+}
+
+function renderDetail() {
+  const t = findTool(state.selected);
+  const detail = $("#detail");
+  if (!t) { detail.replaceChildren(el("p", { class: "empty" }, "Scegli un tool dall'elenco.")); return; }
+  const props = t.parameters.properties || {};
+  const required = new Set(t.parameters.required || []);
+  const fields = Object.entries(props).map(([n, p]) => fieldSpec(n, p, required.has(n)));
+
+  const argsPre = el("pre", { class: "args" });
+  let tried = false; // dopo il primo "Chiama" si segnalano anche gli obbligatori vuoti
+  const refreshArgs = () => {
+    const args = collectArgs(fields, tried);
+    argsPre.textContent = args ? `/call ${t.name} ${JSON.stringify(args)}`
+      : tried ? "correggi i campi segnati" : "compila i campi obbligatori (*)";
+    return args;
+  };
+  const form = el("form", { onsubmit: (e) => { e.preventDefault(); tried = true; runCall(t, refreshArgs()); },
+                            oninput: refreshArgs, onchange: refreshArgs },
+    fields.length ? fields.map((f) => el("div", { class: "field", id: `field_${f.name}` },
+      el("span", { class: "lbl" }, f.name, f.required ? el("span", { class: "req" }, " *") : null,
+         el("span", { class: "type" }, typeLabel(f))),
+      inputFor(f),
+      f.prop.description ? el("span", { class: "help" }, f.prop.description.replace(/\s+/g, " ").trim()) : null,
+      el("span", { class: "errmsg" }))) : el("p", { class: "empty" }, "Nessun parametro."),
+    el("div", { class: "actions" },
+      el("button", { class: "primary", type: "submit", id: "callBtn" }, "Chiama"),
+      el("button", { type: "button", onclick: () => renderDetail() }, "Ripristina default"),
+      el("button", { type: "button", onclick: () => navigator.clipboard?.writeText(argsPre.textContent) },
+         "Copia /call")),
+    argsPre);
+
+  detail.replaceChildren(
+    el("div", { class: "head" }, el("h2", {}, t.name), el("span", { class: "tag" }, t.server),
+       el("div", { class: "controls", id: "headControls" })),
+    el("details", { class: "desc", open: true }, el("summary", {}, "Descrizione (quello che legge il modello)"),
+       el("pre", {}, t.description.trim())),
+    form,
+    el("div", { id: "result" }));
+  renderHeadControls();
+  refreshArgs();
+}
+
+async function runCall(t, args) {
+  if (!args) return;
+  const btn = $("#callBtn"); btn.disabled = true; btn.textContent = "In corso…";
+  try {
+    const r = await api(`${toolUrl(t)}/call`, { arguments: args });
+    state.lastCall = { source: `${t.server}/${t.name} ${JSON.stringify(args)}` };
+    renderResult(r);
+  }
+  catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = "Chiama"; }
+}
+
+function renderResult(r) {
+  state.lastResult = r;
+  const json = (() => { try { return JSON.parse(r.text); } catch { return undefined; } })();
+  const views = json !== undefined ? ["json", "testo"] : ["markdown", "testo"];
+  if (!views.includes(state.view)) state.view = views[0];
+  const body = el("div", { class: "body" });
+  if (state.view === "json") body.append(el("pre", {}, JSON.stringify(json, null, 2)));
+  else if (state.view === "markdown" && window.marked && window.DOMPurify)
+    body.innerHTML = DOMPurify.sanitize(marked.parse(r.text));
+  else body.append(el("pre", {}, r.text));
+  const switcher = el("select", { onchange: (e) => { state.view = e.target.value; renderResult(r); } },
+    views.map((v) => el("option", { value: v, selected: v === state.view }, v)));
+  $("#result").replaceChildren(el("div", { class: "result" + (r.is_error ? " error" : "") },
+    el("div", { class: "bar" },
+      el("span", { class: "status " + (r.is_error ? "err" : "ok") }, r.is_error ? "errore" : "ok"),
+      el("span", {}, `${r.elapsed_s.toFixed(2)} s`), el("span", {}, `${r.chars} caratteri`),
+      el("span", {}, `~${r.tokens} token`), el("span", { class: "spacer" }), switcher,
+      el("button", { type: "button", onclick: () => navigator.clipboard?.writeText(r.text) }, "Copia")),
+    body,
+    r.is_error ? null : memorizeBar({ text: r.text, source: state.lastCall?.source ?? "" })));
+}
+
+/* ------------------------------------------------------------------ schede */
+
+const TABS = ["tools", "chat"];
+function showTab(tab) {
+  if (!TABS.includes(tab)) tab = TABS[0];
+  document.body.classList.toggle("tab-chat", tab === "chat");
+  for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
+  if (location.hash.slice(1) !== tab) history.replaceState(null, "", `#${tab}`);
+  if (tab === "chat") { if (!chat.models.length) loadModels(); $("#chatInput").focus(); }
+}
+
+/* ------------------------------------------------------------------ chat */
+
+const SETTINGS_KEY = "mcp-host.chat";
+const chat = { id: newId(), models: [], abort: null,
+               used: null, activeTokens: null,  // token dell'ultimo passo; token dei tool attivi
+               prompts: {}, promptFile: null,  // prompt per modello; file della conversazione in corso
+               attachment: null,  // {query, text}: risultati di /ricerca per la prossima domanda
+               context: { limits: {}, notes: {}, warn: 0.7, alert: 0.9 } };  // da /api/models
+
+function newId() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`; }
+const shortModel = (m) => m.replace(/^mlx-community\//, "");
+const numberOrNull = (v) => (v === "" ? null : Number(v));
+const markdown = (text) => (window.marked && window.DOMPurify
+  ? DOMPurify.sanitize(marked.parse(text)) : null);
+
+function readSettings() {
+  return {
+    model: $("#modelSel").value,
+    thinking: $("#thinkChk").checked,
+    guard: $("#guardChk").checked,
+    temperature: numberOrNull($("#tempIn").value),
+    max_tokens: numberOrNull($("#maxTokIn").value),
+  };
+}
+
+function storeSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettings())); }
+
+function restoreSettings() {
+  const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+  $("#thinkChk").checked = !!s.thinking;
+  $("#guardChk").checked = s.guard ?? true;
+  $("#tempIn").value = s.temperature ?? "";
+  $("#maxTokIn").value = s.max_tokens ?? "";
+  return s;
+}
+
+async function loadModels() {
+  const sel = $("#modelSel");
+  try {
+    const data = await api("/api/models");
+    chat.models = data.models;
+    chat.context = { limits: data.context, notes: data.context_notes,
+                     warn: data.context_warn, alert: data.context_alert };
+    chat.prompts = data.prompts;
+    const wanted = restoreSettings().model;
+    const current = data.models.includes(wanted) ? wanted : data.default;
+    sel.replaceChildren(...data.models.map((m) =>
+      el("option", { value: m, selected: m === current }, shortModel(m))));
+    setContext(chat.used, chat.usedIsEstimate);
+    renderPrompt();
+  } catch (e) {
+    sel.replaceChildren(el("option", { value: "" }, "engine non raggiungibile"));
+    toast(`Modelli non disponibili: ${e.message}`);
+  }
+}
+
+const thousands = (n) => n.toLocaleString("it-IT", { useGrouping: "always" });  // "it" non raggruppa 4 cifre
+
+/** Stima prima della prima domanda: system prompt del modello + tool attivi. */
+function baselineFor(model) {
+  const promptTokens = chat.prompts[model]?.tokens;
+  return promptTokens == null || chat.activeTokens == null ? null : promptTokens + chat.activeTokens;
+}
+
+/** Nome del file del system prompt (sola lettura: si cambia in hosts/python/prompts/). */
+function renderPrompt() {
+  const box = $("#promptName");
+  const next = chat.prompts[$("#modelSel").value];
+  const error = !chat.promptFile && next?.error;
+  box.classList.toggle("err", !!error);
+  if (chat.promptFile) {
+    box.textContent = `prompt: ${chat.promptFile}`;
+    box.title = "System prompt della conversazione in corso (hosts/python/prompts/): resta fisso fino a «Nuova conversazione»";
+  } else if (next?.file) {
+    box.textContent = `prompt: ${next.file}`;
+    box.title = "System prompt che userà la conversazione con questo modello (hosts/python/prompts/)";
+  } else {
+    box.textContent = error ? "prompt: errore" : "prompt —";
+    box.title = error || "";
+  }
+}
+
+/** Indicatore del contesto rispetto al modello scelto. used = null: conversazione nuova,
+ *  si mostra la stima di partenza (system prompt + tool attivi). */
+function setContext(used, isEstimate = false) {
+  chat.used = used;
+  chat.usedIsEstimate = isEstimate;  // dopo un riassunto il conteggio vero arriva alla domanda successiva
+  const estimated = used == null || isEstimate;
+  const shown = used == null ? baselineFor($("#modelSel").value) : used;
+  const { limits, notes, warn, alert } = chat.context;
+  const model = $("#modelSel").value;
+  const limit = limits[model];
+  const box = $("#ctx");
+  const what = isEstimate ? "Stima dopo il riassunto: il conteggio vero arriva con la prossima risposta"
+    : estimated ? "Stima prima della prima domanda: system prompt + definizioni dei tool attivi"
+    : "Contesto occupato dalla conversazione (prompt + risposta dell'ultimo passo)";
+  box.title = notes[model] ? `Attenzione: ${notes[model]}` : `${what}; massimo da engine/models.yaml`;
+  const amount = shown == null ? null : `${estimated ? "~" : ""}${thousands(shown)}`;
+  if (!limit || shown == null) {  // modelli non ancora letti (engine spento) o tool non caricati
+    $("#ctxFill").style.width = "0";
+    box.classList.remove("warn", "alert");
+    $("#ctxText").textContent = amount == null ? "contesto —" : `${amount} token${estimated ? " · stima" : ""}`;
+    return;
+  }
+  const fraction = shown / limit;
+  const pct = Math.round(fraction * 100);
+  $("#ctxFill").style.width = `${Math.min(100, fraction * 100)}%`;
+  box.querySelector("[role=progressbar]").setAttribute("aria-valuenow", Math.min(100, pct));
+  box.classList.toggle("alert", fraction >= alert);
+  box.classList.toggle("warn", fraction >= warn && fraction < alert);
+  $("#ctxText").textContent =
+    `${amount}/${thousands(limit)} token (${pct}%)${estimated ? " · stima" : ""}`;
+}
+
+/** Legge un flusso SSE (`data: {json}` separati da riga vuota) e passa gli eventi a onEvent. */
+async function readEvents(stream, onEvent) {
+  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    let end;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      for (const line of block.split("\n"))
+        if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice(6)));
+    }
+  }
+}
+
+function scrollToBottom() {
+  const box = $("#messages");
+  if (box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
+}
+
+/** Un turno dell'assistente: per ogni passo ragionamento, risposta, tool e statistiche. */
+class TurnView {
+  constructor(model, question = "") {
+    this.question = question;  // per la fonte dei testi da memorizzare
+    this.model = shortModel(model);
+    this.who = el("div", { class: "who" }, this.model);
+    this.waiting = el("div", { class: "waiting" }, "in attesa del modello (il primo uso carica il modello)…");
+    this.root = el("div", { class: "turn" }, this.who, this.waiting);
+    this.started = performance.now();
+    this.tools = new Map();
+    $("#messages").append(this.root);
+  }
+
+  handle(ev) {
+    if (ev.kind !== "step" && ev.kind !== "prompt") this.waiting.remove();  // finché carica il modello resta visibile
+    const handlers = {
+      step: () => this.newStep(ev.step), reasoning: () => this.reasoning(ev.text),
+      content: () => this.content(ev.text), tool_start: () => this.toolStart(ev),
+      tool_end: () => this.toolEnd(ev), usage: () => this.usage(ev), done: () => this.done(ev),
+      error: () => this.error(ev.message),
+      prompt: () => { chat.promptFile = ev.file; renderPrompt(); },
+      compact_start: () => { this.compactNote = this.note("Contesto quasi pieno: riassumo la conversazione…"); },
+      compact: () => { this.compactNote?.remove(); this.root.append(compactBox(ev, true)); },
+      compact_error: () => { this.compactNote?.remove(); this.note(ev.message, true); },
+      guard_block: () => this.guardBlock(ev),
+      guard_start: () => { this.guardNote = el("div", { class: "guardline" }, "🛡 valuto il messaggio…"); this.root.append(this.guardNote); },
+      guard: () => this.guardReview(ev),
+    };
+    handlers[ev.kind]?.();
+    scrollToBottom();
+  }
+
+  newStep(n) {
+    this.step = { n, box: el("div", { class: "step" }), think: null, answer: null, text: "", thinkText: "" };
+    this.root.append(this.step.box);
+  }
+
+  reasoning(text) {
+    const s = this.step;
+    s.thinkText += text;
+    if (!s.think) {
+      if (!s.thinkText.trim()) return;
+      s.thinkStart = performance.now();
+      s.thinkLabel = el("span", {}, "Ragionamento…");
+      s.thinkBody = el("div", { class: "ttext" });
+      s.think = el("details", { class: "thinking", open: true }, el("summary", {}, s.thinkLabel), s.thinkBody);
+      s.box.append(s.think);
+    }
+    s.thinkBody.textContent = s.thinkText.trim();
+    s.thinkBody.scrollTop = s.thinkBody.scrollHeight;
+  }
+
+  /** Chiude il riquadro del ragionamento quando arriva altro (risposta, tool, fine). */
+  closeThinking() {
+    const s = this.step;
+    if (!s?.think || s.thinkClosed) return;
+    s.thinkClosed = true;
+    s.think.open = false;
+    const secs = ((performance.now() - s.thinkStart) / 1000).toFixed(1);
+    s.thinkLabel.textContent = `Ragionamento · ${secs} s · ${s.thinkText.trim().length} caratteri`;
+  }
+
+  content(text) {
+    const s = this.step;
+    s.text += text;
+    if (!s.text.trim()) return;
+    this.closeThinking();
+    if (!s.answer) { s.answer = el("div", { class: "answer" }); s.box.append(s.answer); }
+    if (!s.pending) {  // un rendering per frame, non uno per token
+      s.pending = true;
+      requestAnimationFrame(() => { s.pending = false; this.renderAnswer(s); scrollToBottom(); });
+    }
+  }
+
+  renderAnswer(s) {
+    const html = markdown(s.text.trim());
+    if (html === null) s.answer.textContent = s.text.trim(); else s.answer.innerHTML = html;
+  }
+
+  toolStart(ev) {
+    this.closeThinking();
+    const args = typeof ev.arguments === "string" ? ev.arguments : JSON.stringify(ev.arguments);
+    const meta = el("span", { class: "tmeta" }, "in corso…");
+    const card = el("details", { class: "toolcard" },
+      el("summary", {}, el("span", { class: "tname" }, ev.name), " ", el("code", {}, args), meta));
+    this.tools.set(ev.call_id, { card, meta, source: `${ev.name} ${args}` });
+    this.step.box.append(card);
+  }
+
+  toolEnd(ev) {
+    const { card, meta, source } = this.tools.get(ev.call_id);
+    const mode = ev.is_error ? "errore" : ev.mode;
+    meta.replaceChildren(el("span", { class: `tag ${mode}` }, mode),
+      ` ${ev.elapsed_s.toFixed(2)} s · ${ev.text.length} caratteri · al modello ${ev.sent_chars}`);
+    card.classList.toggle("error", ev.is_error);
+    card.append(el("div", { class: "tbody" }, resultBody(ev.text),
+      ev.is_error ? null : memorizeBar({ text: ev.text, source, question: this.question })));
+    card.open = ev.is_error || ev.mode !== "modello";  // video/estratto: il risultato è per chi legge
+  }
+
+  usage(ev) {
+    this.closeThinking();
+    const parts = [`passo ${ev.step}`];
+    if (ev.first_token_s != null) parts.push(`primo token ${ev.first_token_s.toFixed(1)} s`);
+    if (ev.tokens_per_s) parts.push(`${ev.tokens_per_s.toFixed(1)} tok/s`);
+    if (ev.prompt_tokens != null) parts.push(`contesto ${ev.prompt_tokens} token`);
+    if (ev.completion_tokens != null) parts.push(`generati ${ev.completion_tokens}`);
+    parts.push(`${ev.elapsed_s.toFixed(1)} s`);
+    if (ev.context_tokens != null) setContext(ev.context_tokens);
+    this.step.box.append(el("div", { class: "stats" }, parts.join(" · ")));
+  }
+
+  done(ev) {
+    if (ev.reason === "video")
+      this.note("Risultati mostrati per intero: il modello non è stato richiamato.");
+    else if (ev.reason === "limite")
+      this.note("Limite di passi raggiunto senza risposta finale.", true);
+    if (this.step?.answer) {
+      this.renderAnswer(this.step);
+      this.step.box.append(memorizeBar({ text: this.step.text.trim(), source: "risposta del modello",
+                                         question: this.question }) ?? "");
+    }
+    this.finish();
+  }
+
+  /** Messaggio fermato dal controllo: testo fisso dell'host, il modello non è stato chiamato. */
+  guardBlock(ev) {
+    const reason = ev.block === "bannato" ? "utente bannato" : "solo telefono";
+    this.root.append(el("div", { class: "answer blocked" }, ev.text),
+      el("div", { class: "guardline warn" }, `🛡 ${reason}: risposta fissa, il modello non è stato chiamato`));
+    this.finish();
+    refreshGuard();
+  }
+
+  /** Esito della classificazione dopo la risposta, con i contatori. */
+  guardReview(ev) {
+    this.guardNote?.remove();
+    const parts = [`🛡 ${ev.verdict.replace("_", " ")}`, `fuori tema ${ev.off_topic}/${ev.max_off_topic}`,
+                   `messaggi ${ev.messages}/${ev.max_messages}`, `${ev.elapsed_s.toFixed(1)} s`];
+    if (ev.error) parts.push(`classificazione non riuscita, nessuna sanzione: ${ev.error}`);
+    if (ev.banned) parts.push("utente bannato: i prossimi messaggi non arrivano al modello");
+    else if (ev.phone_only) parts.push("solo telefono: i prossimi messaggi ricevono la risposta fissa");
+    const level = ev.banned ? " err" : ev.phone_only || ev.verdict !== "pertinente" ? " warn" : "";
+    this.root.append(el("div", { class: `guardline${level}` }, parts.join(" · ")));
+    showGuard({ banned: ev.banned, phone_only: ev.phone_only, active: true, policy: true,
+                off_topic: ev.off_topic, messages: ev.messages,
+                limits: { fuori_tema: ev.max_off_topic, messaggi: ev.max_messages } });
+  }
+
+  finish() {
+    const secs = ((performance.now() - this.started) / 1000).toFixed(1);
+    this.who.textContent = `${this.model} · ${secs} s`;
+  }
+
+  note(text, warn = false) {
+    const node = el("div", { class: "note" + (warn ? " warn" : "") }, text);
+    this.root.append(node);
+    return node;
+  }
+
+  error(message) {
+    this.failed = true;  // la domanda non resta: l'allegato nemmeno è stato usato
+    this.waiting.remove();
+    this.closeThinking();
+    this.root.append(el("div", { class: "chaterr" },
+      `Errore: ${message}\nLa domanda non resta nella conversazione.`));
+  }
+}
+
+function resultBody(text) {
+  try { return el("pre", {}, JSON.stringify(JSON.parse(text), null, 2)); } catch { /* non JSON */ }
+  const html = markdown(text);
+  if (html === null) return el("pre", {}, text);
+  const div = el("div"); div.innerHTML = html; return div;
+}
+
+/* ------------------------------------------------------------------ azioni */
+
+/** Stato delle azioni di servers.json ("actions"): null finché non è letto. */
+async function loadActions() {
+  try { state.actions = await api("/api/actions"); }
+  catch (e) { state.actions = {}; toast(`Azioni non disponibili: ${e.message}`); }
+}
+
+/** Riga «Memorizza» con titolo ed etichette facoltativi; null se l'azione non è configurata. */
+function memorizeBar({ text, source = "", question = "" }) {
+  const action = state.actions?.memorizza;
+  if (!action || !text) return null;
+  const title = el("input", { type: "text", placeholder: "titolo (facoltativo)", "aria-label": "titolo" });
+  const tags = el("input", { type: "text", placeholder: "etichette, separate da virgole", "aria-label": "etichette" });
+  const status = el("span", { class: "mstat" });
+  const btn = el("button", { type: "button", disabled: !action.ready,
+    title: action.ready ? `Salva il testo intero in memoria (${action.tool})` : `Non disponibile: ${action.problem}` },
+    "Memorizza");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; status.className = "mstat"; status.textContent = "salvo…";
+    try {
+      const r = await api("/api/actions/memorizza",
+        { text, source, question, title: title.value, tags: tags.value });
+      status.classList.toggle("err", r.is_error);
+      status.textContent = r.is_error ? r.text : `salvato: ${r.text}`;
+    } catch (e) {
+      status.classList.add("err"); status.textContent = e.message;
+    } finally { btn.disabled = false; }
+  });
+  return el("div", { class: "membar" }, title, tags, btn, status);
+}
+
+/** Riquadro del riassunto (apribile) e barra aggiornata alla stima del nuovo contesto. */
+function compactBox(r, auto) {
+  setContext(r.estimated_tokens, true);
+  const head = `${auto ? "Riassunto automatico" : "Riassunto"} · richieste riassunte: ${r.summarized_turns}, `
+    + `tenute intere: ${r.kept_turns} · ${r.elapsed_s.toFixed(1)} s`;
+  const body = el("div", { class: "cbody" });
+  const bar = memorizeBar({ text: r.summary, source: "riassunto della conversazione" });
+  const html = markdown(r.summary);
+  if (html === null) body.textContent = r.summary; else body.innerHTML = html;
+  return el("details", { class: "compactbox" }, el("summary", {}, head), body, bar);
+}
+
+async function compactNow() {
+  if (chat.abort) return;
+  const btn = $("#compactBtn");
+  btn.disabled = true;
+  const wait = el("p", { class: "note" }, "Riassumo la conversazione…");
+  $("#messages").append(wait); scrollToBottom();
+  try {
+    const { model, temperature } = readSettings();
+    const r = await api(`/api/chat/${chat.id}/compact`, { model, temperature });
+    wait.replaceWith(compactBox(r, false));
+  } catch (e) {
+    wait.remove();
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    scrollToBottom();
+  }
+}
+
+function setBusy(busy) {
+  $("#compactBtn").disabled = busy;
+  const btn = $("#sendBtn");
+  btn.textContent = busy ? "Stop" : "Invia";
+  btn.classList.toggle("primary", !busy);
+  btn.classList.toggle("danger", busy);
+}
+
+const SEARCH_CMD = "/ricerca", NOTE_CMD = "/memorizza";
+const commandArg = (text, cmd) => (text === cmd || text.startsWith(`${cmd} `)) ? text.slice(cmd.length).trim() : null;
+
+/** Allegato della prossima domanda (risultati di /ricerca); null lo toglie. */
+function setAttachment(att) {
+  chat.attachment = att;
+  const bar = $("#attachBar");
+  bar.hidden = !att;
+  if (!att) { bar.replaceChildren(); return; }
+  bar.replaceChildren(el("span", {}, `Allegato alla prossima domanda: ricerca «${att.query}» (${att.text.length} caratteri)`),
+    el("button", { type: "button", title: "Togli l'allegato", onclick: () => setAttachment(null) }, "✕"));
+}
+
+/** /ricerca testo: risultati in un riquadro e, se ce ne sono, allegati alla prossima domanda. */
+async function runSearch(query) {
+  if (!query) { toast(`Uso: ${SEARCH_CMD} testo da cercare`); return; }
+  try {
+    const r = await api("/api/actions/cerca", { text: query });
+    const head = `Ricerca in memoria «${query}» · ${r.empty ? "nessun risultato" : r.is_error ? "errore" : "allegata alla prossima domanda"}`;
+    $("#messages").append(el("details", { class: "compactbox", open: !r.empty },
+      el("summary", {}, head), el("div", { class: "cbody" }, resultBody(r.text))));
+    if (!r.is_error && !r.empty) setAttachment({ query, text: r.text });
+  } catch (e) { toast(e.message); }
+  scrollToBottom();
+}
+
+/** /memorizza testo: salva una nota. */
+async function saveNote(note) {
+  if (!note) { toast(`Uso: ${NOTE_CMD} testo da ricordare`); return; }
+  try {
+    const r = await api("/api/actions/memorizza", { text: note, source: "nota" });
+    $("#messages").append(el("p", { class: "note" + (r.is_error ? " warn" : "") },
+      r.is_error ? r.text : `Nota salvata in memoria: ${r.text}`));
+  } catch (e) { toast(e.message); }
+  scrollToBottom();
+}
+
+async function send() {
+  const input = $("#chatInput");
+  const text = input.value.trim();
+  const settings = readSettings();
+  if (!text || chat.abort) return;
+  const query = commandArg(text, SEARCH_CMD), note = commandArg(text, NOTE_CMD);
+  if (query !== null || note !== null) {
+    input.value = ""; autosize(); $("#chatEmpty")?.remove();
+    if (query !== null) await runSearch(query); else await saveNote(note);
+    return;
+  }
+  if (!settings.model) { toast("Nessun modello disponibile: l'engine è acceso?"); return; }
+  storeSettings();
+  input.value = ""; autosize();
+  $("#chatEmpty")?.remove();
+  const attachment = chat.attachment;
+  $("#messages").append(el("div", { class: "msg-user" }, text,
+    attachment ? el("span", { class: "att" }, `+ ricerca «${attachment.query}»`) : null));
+  const turn = new TurnView(settings.model, text);
+  scrollToBottom();
+  chat.abort = new AbortController();
+  setBusy(true);
+  try {
+    const res = await fetch(`/api/chat/${chat.id}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, ...settings, attachment }), signal: chat.abort.signal,
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail ? JSON.stringify(data.detail) : res.statusText);
+    }
+    await readEvents(res.body, (ev) => turn.handle(ev));
+    if (!turn.failed && attachment === chat.attachment) setAttachment(null);  // usato: non si ripete
+  } catch (e) {
+    if (e.name === "AbortError") {
+      turn.closeThinking(); turn.finish();
+      turn.note("Interrotto: la domanda non resta nella conversazione.", true);
+    } else turn.error(e.message);
+  } finally {
+    chat.abort = null;
+    setBusy(false);
+  }
+}
+
+/** Stato del controllo nella barra: contatori della conversazione, ban, pulsante «Sblocca». */
+function showGuard(g) {
+  const box = $("#guardState");
+  const blocked = g.banned || g.phone_only;
+  let text = "";
+  if (g.banned) text = "🛡 bannato";
+  else if (g.policy && g.active)
+    text = `🛡 ${g.off_topic}/${g.limits.fuori_tema} fuori tema · ${g.messages}/${g.limits.messaggi} msg`
+      + (g.phone_only ? " · solo telefono" : "");
+  else if (g.policy) text = g.available === false ? "🛡 spento (HOST_GUARD=0)" : "🛡 spento";
+  $("#guardText").textContent = text;
+  box.title = g.banned ? `Bannato per: «${g.ban_message || "…"}»` : g.policy ? "" : "Regole lette alla prima domanda";
+  box.classList.toggle("err", !!g.banned);
+  box.classList.toggle("warn", !g.banned && !!g.phone_only);
+  $("#unbanBtn").hidden = !blocked;
+}
+
+async function refreshGuard() {
+  try { showGuard(await api(`/api/guard?conversation=${encodeURIComponent(chat.id)}`)); }
+  catch { /* host vecchio o non raggiungibile: niente stato */ }
+}
+
+async function unbanNow() {
+  try { showGuard(await api("/api/guard/unban", { conversation: chat.id })); toast("Sbloccato: ban e limiti azzerati", true); }
+  catch (e) { toast(e.message); }
+}
+
+async function newChat() {
+  chat.abort?.abort();
+  const old = chat.id;
+  chat.id = newId();
+  chat.promptFile = null;
+  setAttachment(null);
+  setContext(null);
+  renderPrompt();
+  $("#messages").replaceChildren(el("p", { class: "empty", id: "chatEmpty" },
+    "Nuova conversazione: il modello usa i tool attivi."));
+  await fetch(`/api/chat/${old}`, { method: "DELETE" }).catch(() => {});
+  refreshGuard();  // il ban resta: vale per tutto l'host
+  $("#chatInput").focus();
+}
+
+function autosize() {
+  const t = $("#chatInput");
+  t.style.height = "auto";
+  t.style.height = `${Math.min(t.scrollHeight + 2, 200)}px`;
+}
+
+$("#composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (chat.abort) chat.abort.abort(); else send();
+});
+$("#chatInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+$("#chatInput").addEventListener("input", autosize);
+$("#newChatBtn").addEventListener("click", newChat);
+$("#modelsBtn").addEventListener("click", loadModels);
+$("#modelSel").addEventListener("change", () => { setContext(chat.used, chat.usedIsEstimate); renderPrompt(); });
+$("#compactBtn").addEventListener("click", compactNow);
+$("#unbanBtn").addEventListener("click", unbanNow);
+for (const id of ["#modelSel", "#thinkChk", "#guardChk", "#tempIn", "#maxTokIn"])
+  $(id).addEventListener("change", storeSettings);
+for (const b of document.querySelectorAll(".tabs button"))
+  b.addEventListener("click", () => showTab(b.dataset.tab));
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+$("#search").addEventListener("input", renderList);
+$("#onlyActive").addEventListener("change", renderList);
+$("#saveBtn").addEventListener("click", save);
+$("#reloadBtn").addEventListener("click", reload);
+api("/api/tools").then(applyRegistry).catch((e) => toast(`Errore nel caricare i tool: ${e.message}`));
+loadActions();
+refreshGuard();
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+{
+  "servers": {
+    "datetime": {
+      "command": "../../mcp-servers/datetime-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/datetime-srv/server-datetime.py"
+      ],
+      "enabled": true
+    },
+    "meteo": {
+      "command": "../../mcp-servers/meteo-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/meteo-srv/server-meteo.py"
+      ],
+      "enabled": true
+    },
+    "legal-it": {
+      "command": "../../mcp-servers/mcp-legal-it/.venv/bin/mcp-legal-it",
+      "cwd": "../../mcp-servers/mcp-legal-it",
+      "env": {
+        "LEGAL_PROFILE": "full",
+        "FASTMCP_SHOW_SERVER_BANNER": "false",
+        "FASTMCP_LOG_LEVEL": "WARNING"
+      },
+      "tools": [],
+      "output": {
+        "cite_law": "video",
+        "leggi_sentenza": "video",
+        "cerca_giurisprudenza": "estratto"
+      },
+      "enabled": true
+    },
+    "markitdown": {
+      "command": "../../mcp-servers/markitdown/.venv/bin/markitdown-mcp",
+      "env": {
+        "MARKITDOWN_ENABLE_PLUGINS": "false"
+      },
+      "output": {
+        "convert_to_markdown": "estratto"
+      },
+      "enabled": true,
+      "tools": []
+    },
+    "memoria": {
+      "command": "../../mcp-servers/memoria-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/memoria-srv/server-memoria.py"
+      ],
+      "tools": [],
+      "enabled": true
+    }
+  },
+  "actions": {
+    "memorizza": {
+      "server": "memoria",
+      "tool": "memorizza",
+      "text": "testo",
+      "extra": {
+        "fonte": "source",
+        "titolo": "title",
+        "etichette": "tags",
+        "domanda": "question"
+      }
+    },
+    "cerca": {
+      "server": "memoria",
+      "tool": "cerca",
+      "text": "testo"
+    }
+  }
+}

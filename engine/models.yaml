@@ -1,0 +1,36 @@
+# Modelli serviti da mlx-openai-server (modalità multi-modello).
+# Percorsi relativi a questa cartella: engine.sh avvia il server da qui.
+#
+# on_demand: il modello si carica alla prima richiesta che lo nomina; in memoria
+# ne resta uno solo alla volta (chiederne un altro scarica quello inattivo).
+# on_demand_idle_timeout alto: il modello resta caricato finché non ne serve un altro.
+#
+# Il "model" delle richieste è served_model_name (qui uguale a model_path).
+# Per aggiungere un modello: python fix_chat_template.py <model-id> [--no-think]
+# e poi una voce qui sotto.
+
+server:
+  host: 127.0.0.1
+  port: 8000
+  log_file: logs/app.log
+
+models:
+  - model_path: mlx-community/Qwen3-4B-4bit
+    on_demand: true
+    on_demand_idle_timeout: 86400
+    context_length: 16384
+    enable_auto_tool_choice: true
+    tool_call_parser: qwen3
+    reasoning_parser: qwen3
+    chat_template_file: templates/Qwen3-4B-4bit.fixed.jinja
+    
+  - model_path: mlx-community/Qwen3-8B-4bit
+    on_demand: true
+    on_demand_idle_timeout: 86400
+    context_length: 16384
+    enable_auto_tool_choice: true
+    tool_call_parser: qwen3
+    reasoning_parser: qwen3
+    chat_template_file: templates/Qwen3-8B-4bit.fixed.jinja
+
+

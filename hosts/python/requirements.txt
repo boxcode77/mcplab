@@ -1,0 +1,5 @@
+mcp>=2,<3
+openai
+fastapi
+uvicorn
+pyyaml
