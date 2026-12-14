@@ -7,6 +7,8 @@
 ![datetime-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=datetime-srv-v*&label=&color=informational)
 ![meteo-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=meteo-srv-v*&label=&color=informational)
 ![memoria-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=memoria-srv-v*&label=&color=informational)
+![filescan-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=filescan-srv-v*&label=&color=informational)
+![filemanager-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=filemanager-srv-v*&label=&color=informational)
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)
 ![MLX](https://img.shields.io/badge/MLX-local%20inference-blue)
@@ -70,6 +72,14 @@ Il progetto è pensato per **macOS su Apple Silicon** e usa il motore d'inferenz
 - Quali server sono collegati e quali tool sono attivi lo decide `servers.json` dell'host.
 - I server scritti da altri possono essere clonati qui dentro: restano fuori dal repository
   (`.gitignore`) e si aggiornano con il loro git.
+- **File** (lavorano solo nelle cartelle di `FILE_ROOTS`, separate da `:`, impostate in `servers.json`):
+  - `filescan-srv` legge senza modificare: `grep` (righe che contengono un testo, anche nelle
+    sottocartelle), `regex` (corrispondenze e gruppi di un'espressione regolare), `token_info`
+    (righe, parole e token contati con il tokenizer del modello, preso dalla cache di Hugging Face);
+  - `filemanager-srv` può scrivere: `inventario_per_tipo` (file di una cartella contati per tipo) e
+    `copia_per_tipo` (copia i file di un tipo, cercati anche nelle sottocartelle, in un'unica
+    cartella; nomi uguali prendono il nome della cartella, niente viene sovrascritto; senza
+    `esegui=true` mostra solo cosa farebbe).
 
 ## Requisiti
 
