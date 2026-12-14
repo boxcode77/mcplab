@@ -48,6 +48,28 @@
       ],
       "tools": [],
       "enabled": true
+    },
+    "filescan": {
+      "command": "../../mcp-servers/filescan-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/filescan-srv/server-filescan.py"
+      ],
+      "env": {
+        "FILE_ROOTS": "~/Documents:~/Downloads:~/Desktop:~/development",
+        "TOKENIZER_MODEL": "mlx-community/Qwen3-4B-4bit",
+        "CONTEXT_TOKENS": "16384"
+      },
+      "enabled": true
+    },
+    "filemanager": {
+      "command": "../../mcp-servers/filemanager-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/filemanager-srv/server-filemanager.py"
+      ],
+      "env": {
+        "FILE_ROOTS": "~/Documents:~/Downloads:~/Desktop:~/development"
+      },
+      "enabled": true
     }
   },
   "actions": {
