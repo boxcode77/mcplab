@@ -66,6 +66,7 @@ class ServerConfig:
     cwd: str | None = None
     tools: frozenset[str] | None = None  # tool da passare al modello; None = tutti
     output: dict[str, OutputMode] = field(default_factory=dict)  # per tool; "*" = default
+    descriptions: dict[str, str] = field(default_factory=dict)  # per tool: al posto di quella del server
 
     def output_for(self, tool: str) -> OutputMode:
         return self.output.get(tool, self.output.get(TOOLS_ALL, OutputMode.MODELLO))
@@ -104,6 +105,7 @@ def _parse_servers(raw: dict, base: Path) -> list[ServerConfig]:
             cwd=_resolve(cfg["cwd"], base) if "cwd" in cfg else None,
             tools=frozenset(cfg["tools"]) if "tools" in cfg else None,
             output=_parse_output(name, cfg.get("output", {})),
+            descriptions=_parse_descriptions(name, cfg.get("descriptions", {})),
         )
         for name, cfg in raw["servers"].items()
         if cfg.get("enabled", True)
@@ -175,6 +177,13 @@ def _parse_output(server: str, raw: dict[str, str]) -> dict[str, OutputMode]:
     except ValueError as e:
         modes = ", ".join(m.value for m in OutputMode)
         raise ConfigError(f"server '{server}': {e} (modi: {modes})") from e
+
+
+def _parse_descriptions(server: str, raw: dict[str, str]) -> dict[str, str]:
+    for tool, text in raw.items():
+        if not isinstance(text, str) or not text.strip():
+            raise ConfigError(f"server '{server}': la descrizione di '{tool}' deve essere un testo non vuoto")
+    return {tool: text.strip() for tool, text in raw.items()}
 
 
 # --------------------------------------------------------------------------- contesto

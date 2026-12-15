@@ -195,7 +195,7 @@ def test_real_qwen_tokenizer_if_cached(srv, root, monkeypatch):
 
 async def test_tools_registered_with_clean_descriptions(srv):
     tools = {t.name: t for t in await srv.mcp.list_tools()}
-    assert set(tools) == {"grep", "regex", "token_info"}
+    assert set(tools) == {"leggi_documento", "grep", "regex", "token_info"}
     for tool in tools.values():
         assert "\n    " not in tool.description
         assert all(p.get("description") for p in tool.input_schema["properties"].values())
@@ -214,3 +214,79 @@ async def test_call_tools_and_errors(srv, root):
 
         info = await client.call_tool("token_info", {"file": str(root / "nota.md")})
         assert not info.is_error and json.loads(info.content[0].text)["righe"] == 4
+
+
+# ----------------------------------------------------------------- leggi_documento
+
+
+def write_pdf(path: Path, text: str) -> None:
+    """PDF minimo di una pagina con una riga di testo (vuota: come una scansione)."""
+    stream = f"BT /F1 12 Tf 50 700 Td ({text}) Tj ET".encode() if text else b""
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(stream), stream),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    body, offsets = b"%PDF-1.4\n", []
+    for number, content in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += b"%d 0 obj%s\nendobj\n" % (number, content)
+    table = b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    path.write_bytes(
+        body + b"xref\n0 6\n0000000000 65535 f \n" + table
+        + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(body)
+    )  # fmt: skip
+
+
+def write_docx(path: Path, xml_body: str) -> None:
+    import zipfile
+
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("word/document.xml", f'<w:document xmlns:w="{ns}"><w:body>{xml_body}</w:body></w:document>')
+
+
+def test_read_short_text(srv, root):
+    piece = srv.leggi_documento("nota.md")
+    assert piece["testo"].startswith("Prima riga") and piece["completo"] and "nota" not in piece
+
+
+def test_read_long_text_in_pieces(srv, root):
+    text = "".join(f"riga numero {i}\n" for i in range(3000))
+    (root / "lungo.txt").write_text(text)
+    pieces, start = [], 0
+    while True:
+        piece = srv.leggi_documento("lungo.txt", start)
+        assert len(piece["testo"]) <= srv.PIECE_CHARS and not piece["completo"]
+        pieces.append(piece["testo"])
+        if "nota" not in piece:
+            break
+        assert piece["testo"].endswith("\n")
+        start = piece["a"]
+    assert "".join(pieces) == text and len(pieces) > 1
+
+
+def test_read_pdf_and_docx(srv, root):
+    write_pdf(root / "a.pdf", "Contratto di prova")
+    assert srv.leggi_documento("a.pdf")["testo"] == "Contratto di prova"
+    write_docx(root / "b.docx", "<w:p><w:r><w:t>Gentile </w:t></w:r><w:r><w:t>cliente</w:t></w:r></w:p>"
+                                "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cella</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")  # fmt: skip
+    assert srv.leggi_documento("b.docx")["testo"] == "Gentile cliente\ncella"
+
+
+async def test_read_errors_reach_the_model(srv, root):
+    write_pdf(root / "scansione.pdf", "")
+    (root / "rotto.pdf").write_bytes(b"non un pdf")
+    (root / "rotto.docx").write_bytes(b"non uno zip")
+    expected = {
+        "scansione.pdf": "scansione", "rotto.pdf": "illeggibile", "rotto.docx": "Word valido",
+        "immagine.png": "non è un file di testo", "sotto": "non è un file", "../fuori.txt": "fuori dalle cartelle",
+    }  # fmt: skip
+    async with Client(srv.mcp) as client:
+        for name, message in expected.items():
+            result = await client.call_tool("leggi_documento", {"file": name})
+            assert result.is_error and message in result.content[0].text, name
+        late = await client.call_tool("leggi_documento", {"file": "nota.md", "da": 9999})
+        assert late.is_error and "non c'è niente" in late.content[0].text

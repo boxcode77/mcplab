@@ -80,13 +80,14 @@ class CallResult:
     elapsed_s: float
 
 
-def mcp_tool_to_openai(t) -> dict:
-    """Traduce la definizione di un tool MCP nel formato `tools` dell'API OpenAI."""
+def mcp_tool_to_openai(t, description: str | None = None) -> dict:
+    """Traduce la definizione di un tool MCP nel formato `tools` dell'API OpenAI.
+    `description` (da servers.json) prende il posto di quella del server."""
     return {
         "type": "function",
         "function": {
             "name": t.name,
-            "description": t.description or "",
+            "description": description or t.description or "",
             "parameters": t.input_schema,
         },
     }
@@ -155,12 +156,15 @@ async def _connect_one(stack: AsyncExitStack, srv: ServerConfig, registry: ToolR
     listed = (await client.list_tools()).tools
     warnings = []
     for t in listed:
-        summary = (t.description or "").strip().split("\n")[0]
-        info = ToolInfo(srv.name, t.name, summary, mcp_tool_to_openai(t), client, output=srv.output_for(t.name))
+        definition = mcp_tool_to_openai(t, srv.descriptions.get(t.name))
+        summary = definition["function"]["description"].strip().split("\n")[0]
+        info = ToolInfo(srv.name, t.name, summary, definition, client, output=srv.output_for(t.name))
         registry.tools.append(info)
         if srv.tools is None or t.name in srv.tools:
             if error := registry.set_active(info, True):
                 warnings.append(f"{t.name} lasciato spento: {error}")
+    if unknown := srv.descriptions.keys() - {t.name for t in listed}:
+        warnings.append(f"descrizioni per tool inesistenti in servers.json: {sorted(unknown)}")
     if srv.tools and (missing := srv.tools - {t.name for t in listed}):
         warnings.append(f"tool inesistenti in servers.json: {sorted(missing)}")
     active = [t for t in registry.tools if t.server == srv.name and t.active]

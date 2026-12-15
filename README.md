@@ -73,7 +73,8 @@ Il progetto è pensato per **macOS su Apple Silicon** e usa il motore d'inferenz
 - I server scritti da altri possono essere clonati qui dentro: restano fuori dal repository
   (`.gitignore`) e si aggiornano con il loro git.
 - **File** (lavorano solo nelle cartelle di `FILE_ROOTS`, separate da `:`, impostate in `servers.json`):
-  - `filescan-srv` legge senza modificare: `grep` (righe che contengono un testo, anche nelle
+  - `filescan-srv` legge senza modificare: `leggi_documento` (testo, PDF e Word; se è
+    lungo, un pezzo per volta), `grep` (righe che contengono un testo, anche nelle
     sottocartelle), `regex` (corrispondenze e gruppi di un'espressione regolare), `token_info`
     (righe, parole e token contati con il tokenizer del modello, preso dalla cache di Hugging Face);
   - `filemanager-srv` può scrivere: `inventario_per_tipo` (file di una cartella contati per tipo) e
@@ -168,12 +169,17 @@ Variabili d'ambiente principali dell'host:
    ```
 
    I percorsi relativi valgono rispetto a `servers.json`. Il campo facoltativo `"tools"` è l'elenco
-   dei tool attivi (se manca, sono attivi tutti); `"output"` imposta il modo d'uscita per tool.
+   dei tool attivi (se manca, sono attivi tutti); `"output"` imposta il modo d'uscita per tool;
+   `"descriptions"` sostituisce la descrizione di un tool (utile per i server di terzi).
 3. Ricarica con `/ricarica` (terminale) o con «Ricarica servers.json» (scheda Tool), poi prova i tool a mano prima di darli
    al modello.
 
 > Ogni tool attivo aggiunge al contesto del modello la propria definizione (~300–1200 token).
 > Conviene tenere attivi solo i tool che servono.
+
+Il modello sceglie un tool solo dalla sua descrizione: dev'essere chiara su **quando** usarlo e su quale
+usare negli altri casi. Per misurare l'effetto di una modifica (engine acceso, dalla cartella
+`hosts/python`): `.venv/bin/python scripts/misura_scelta_tool.py scripts/prova-scelta-tool.yaml`.
 
 ## Versioni
 

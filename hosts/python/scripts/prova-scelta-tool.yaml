@@ -1,0 +1,99 @@
+# Domande tipo per scripts/misura_scelta_tool.py: quale tool deve chiamare il modello per primo.
+#
+#   chiedi:    la domanda
+#   tool:      il tool atteso, o un elenco se più d'uno va bene; [] = nessun tool
+#   argomenti: facoltativo, per parametro un'espressione regolare che il valore deve contenere
+#              (solo per il tool indicato in `tool` quando è uno)
+#   prima:     facoltativo, scambi precedenti: [domanda, risposta, domanda, risposta, ...]
+#
+# «messa_a_punto» si guarda mentre si scrivono le descrizioni; «verifica» solo alla fine:
+# se migliora la prima e non la seconda, le descrizioni sono cucite sulle domande.
+
+messa_a_punto:
+  # leggere un documento intero
+  - chiedi: "Leggi il file ~/Documents/lavoro/relazione.pdf e fammi un riassunto."
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Di cosa parla il documento ~/Documents/lavoro/verbale.txt?"
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Spiegami il contenuto di ~/Downloads/contratto.docx"
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Quali sono i punti principali di ~/Documents/progetto/note.md?"
+    tool: [leggi_documento, convert_to_markdown]
+  # cercare una parola
+  - chiedi: "In ~/Documents/lavoro/verbale.txt trova dove si parla di Lucia Bianchi."
+    tool: grep
+    argomenti: {cerca: '^\s*(Bianchi|Lucia)\s*$'}
+  - chiedi: "In quali file della cartella ~/Documents/lavoro compare la parola garanzia?"
+    tool: grep
+    argomenti: {cerca: '(?i)^garanzia$'}
+  - chiedi: "Cerca il paragrafo sulle ferie nel file ~/Documents/lavoro/regolamento.txt"
+    tool: grep
+    argomenti: {cerca: '(?i)^ferie$'}
+  # estrarre valori con una forma
+  - chiedi: "Elenca tutte le date presenti in ~/Documents/lavoro/verbale.txt"
+    tool: regex
+  - chiedi: "Quali importi in euro ci sono nel file ~/Documents/lavoro/fatture.txt?"
+    tool: regex
+  - chiedi: "Estrai gli indirizzi email da ~/Documents/contatti.csv"
+    tool: regex
+  - chiedi: "Quali articoli di legge sono citati in ~/Documents/lavoro/verbale.txt?"
+    tool: regex
+  # leggi
+  - chiedi: "Cosa prevede l'art. 33 della L. 104/92?"
+    tool: cite_law
+    argomenti: {reference: '33.*104/1992|33.*104 del 1992'}
+  - chiedi: "Recupera il testo dell'articolo 18 del D.Lgs. 81/08"
+    tool: cite_law
+    argomenti: {reference: '18.*81/2008|18.*81 del 2008'}
+  - prima:
+      - "In ~/Documents/lavoro/verbale.txt trova dove si parla di Rossi."
+      - "Riga 12: «Il signor Rossi Carlo ha presentato istanza di accesso ai sensi dell'art. 22 della L. 241/90.»"
+    chiedi: "Cosa dice la legge citata?"
+    tool: cite_law
+    argomenti: {reference: '22.*241/1990|22.*241 del 1990'}
+  # altri tool e nessun tool: non devono peggiorare
+  - chiedi: "Quanti token occupa ~/Documents/progetto/note.md?"
+    tool: token_info
+  - chiedi: "Che tempo fa adesso a Torino?"
+    tool: get_weather
+  - chiedi: "Quanti file per tipo ci sono in ~/Documents/lavoro?"
+    tool: inventario_per_tipo
+  - chiedi: "Quanti giorni mancano al 30 giugno 2027?"
+    tool: date_calculator
+  - chiedi: "Ciao, come stai?"
+    tool: []
+  - chiedi: "Scrivimi una frase di auguri per un collega che va in pensione."
+    tool: []
+
+verifica:
+  - chiedi: "Riassumi ~/Desktop/bando.pdf"
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Apri ~/Documents/lettera.docx e dimmi cosa chiede il mittente."
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Mi fai una sintesi di ~/Documents/riunioni/marzo.txt?"
+    tool: [leggi_documento, convert_to_markdown]
+  - chiedi: "Nel file ~/Documents/elenco.txt c'è Marco Ferrari?"
+    tool: grep
+    argomenti: {cerca: '^\s*(Ferrari|Marco)\s*$'}
+  - chiedi: "Dove viene nominato il collaudo nei documenti in ~/Documents/cantiere?"
+    tool: grep
+    argomenti: {cerca: '(?i)^collaudo$'}
+  - chiedi: "Trova tutti i numeri di telefono in ~/Documents/elenco.txt"
+    tool: regex
+  - chiedi: "Dammi la lista dei codici fiscali contenuti in ~/Documents/iscritti.csv"
+    tool: regex
+  - chiedi: "Quali decreti legislativi vengono menzionati in ~/Documents/parere.txt?"
+    tool: regex
+  - chiedi: "Spiegami l'articolo 7 della legge 300/70"
+    tool: cite_law
+    argomenti: {reference: '7.*300/1970|7.*300 del 1970'}
+  - prima:
+      - "Cerca la parola privacy in ~/Documents/informativa.txt"
+      - "Riga 3: «I dati sono trattati ai sensi dell'art. 6 del Regolamento UE 2016/679.»"
+    chiedi: "Recuperami il testo di quell'articolo."
+    tool: cite_law
+    argomenti: {reference: '6.*(2016/679|GDPR)'}
+  - chiedi: "Che giorno della settimana sarà il 2 marzo 2027?"
+    tool: [date_calculator, get_current_datetime]
+  - chiedi: "Cosa significa la parola «resilienza»?"
+    tool: []
