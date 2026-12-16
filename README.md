@@ -9,6 +9,7 @@
 ![memoria-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=memoria-srv-v*&label=&color=informational)
 ![filescan-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=filescan-srv-v*&label=&color=informational)
 ![filemanager-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=filemanager-srv-v*&label=&color=informational)
+![entita-srv](https://img.shields.io/github/v/tag/boxcode77/mcplab?sort=semver&filter=entita-srv-v*&label=&color=informational)
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)
 ![MLX](https://img.shields.io/badge/MLX-local%20inference-blue)
@@ -80,7 +81,12 @@ Il progetto è pensato per **macOS su Apple Silicon** e usa il motore d'inferenz
   - `filemanager-srv` può scrivere: `inventario_per_tipo` (file di una cartella contati per tipo) e
     `copia_per_tipo` (copia i file di un tipo, cercati anche nelle sottocartelle, in un'unica
     cartella; nomi uguali prendono il nome della cartella, niente viene sovrascritto; senza
-    `esegui=true` mostra solo cosa farebbe).
+    `esegui=true` mostra solo cosa farebbe);
+  - `entita-srv` estrae le entità da un documento (testo, PDF e Word) con `estrai_entita`: persone,
+    società, enti, indirizzi, luoghi, date, importi, norme, numeri di atti e telefoni con un modello
+    [GLiNER2 per l'italiano](https://huggingface.co/19Peppe95/gliner2-base-ita-v2) in MLX; codici
+    fiscali, partite IVA, IBAN ed email con espressioni regolari e verifica delle cifre di controllo.
+    Non legge le scansioni. Va preparato una volta (vedi [Installazione](#installazione)).
 
 ## Requisiti
 
@@ -110,6 +116,17 @@ cd ../..
 cd mcp-servers/meteo-srv
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+cd ../..
+```
+
+`entita-srv` usa un modello suo, da scaricare (1,2 GB) e convertire in MLX a 16 bit (600 MB, in
+`mcp-servers/entita-srv/models/`). Poi lavora senza rete:
+
+```bash
+cd mcp-servers/entita-srv
+.venv/bin/hf download 19Peppe95/gliner2-base-ita-v2 config.json encoder_config/config.json \
+  model.safetensors tokenizer.json tokenizer_config.json
+.venv/bin/python modello.py
 cd ../..
 ```
 
