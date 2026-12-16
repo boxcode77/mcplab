@@ -456,9 +456,10 @@ TypesParam = Annotated[
 def estrai_entita(file: FileParam, tipi: TypesParam = None) -> EntitiesResult:
     """ESTRAE da un documento (testo, PDF, Word) le entità che contiene: persone, società, enti e
     tribunali, indirizzi, luoghi, date, importi, norme citate, numeri di atti e sentenze, codici
-    fiscali, partite IVA, IBAN, email, telefoni. Usalo per "chi è citato in...", "quali persone,
-    società, importi, date... ci sono", "estrai i dati da...". Legge da sé tutto il documento:
-    non serve leggerlo prima. Non dice a chi appartiene un dato."""
+    fiscali, partite IVA, IBAN, email, telefoni. Usalo per "elenca tutte le date, gli importi, i
+    telefoni...", "quali persone, società, leggi... ci sono", "chi è citato in...", "estrai i dati
+    da...". Legge da sé tutto il documento: non serve leggerlo prima. Non dice a chi appartiene
+    un dato."""
     try:
         path = resolve_file(file)
         log.info("estrai_entita(%s, tipi=%s)", path, tipi)

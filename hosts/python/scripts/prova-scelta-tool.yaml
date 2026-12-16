@@ -29,15 +29,34 @@ messa_a_punto:
   - chiedi: "Cerca il paragrafo sulle ferie nel file ~/Documents/lavoro/regolamento.txt"
     tool: grep
     argomenti: {cerca: '(?i)^ferie$'}
-  # estrarre valori con una forma
+  # estrarre dati di tipo noto
   - chiedi: "Elenca tutte le date presenti in ~/Documents/lavoro/verbale.txt"
-    tool: regex
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|data'}
   - chiedi: "Quali importi in euro ci sono nel file ~/Documents/lavoro/fatture.txt?"
-    tool: regex
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|importo'}
   - chiedi: "Estrai gli indirizzi email da ~/Documents/contatti.csv"
-    tool: regex
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|email'}
   - chiedi: "Quali articoli di legge sono citati in ~/Documents/lavoro/verbale.txt?"
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|norma'}
+  - chiedi: "Quali persone e società compaiono in ~/Documents/lavoro/contratto.pdf?"
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|persona.*societa|societa.*persona'}
+  - chiedi: "Estrai tutte le entità da ~/Documents/lavoro/sentenza.docx"
+    tool: estrai_entita
+  # estrarre un pattern specifico
+  - chiedi: "Trova in ~/Documents/lavoro/registro.txt tutti i codici pratica fatti di due lettere, un trattino e quattro cifre."
     tool: regex
+    argomenti: {espressione: '\{2\}.*-.*\{4\}'}
+  - chiedi: "Estrai da ~/Documents/lavoro/log.txt tutte le sigle del tipo ERR-001"
+    tool: regex
+    argomenti: {espressione: 'ERR.*0-9'}
+  - chiedi: "Applica l'espressione regolare LOTTO-[0-9]+ al file ~/Documents/magazzino.txt"
+    tool: regex
+    argomenti: {espressione: 'LOTTO-\[0-9\]\+'}
   # leggi
   - chiedi: "Cosa prevede l'art. 33 della L. 104/92?"
     tool: cite_law
@@ -79,11 +98,22 @@ verifica:
     tool: grep
     argomenti: {cerca: '(?i)^collaudo$'}
   - chiedi: "Trova tutti i numeri di telefono in ~/Documents/elenco.txt"
-    tool: regex
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|telefono'}
   - chiedi: "Dammi la lista dei codici fiscali contenuti in ~/Documents/iscritti.csv"
-    tool: regex
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|codice_fiscale'}
   - chiedi: "Quali decreti legislativi vengono menzionati in ~/Documents/parere.txt?"
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|norma'}
+  - chiedi: "Chi sono le parti nominate in ~/Documents/atti/citazione.pdf?"
+    tool: estrai_entita
+    argomenti: {tipi: '^$|None|persona'}
+  - chiedi: "Cerca in ~/Documents/inventario.txt tutti i codici articolo come AZ12345, cioè due lettere maiuscole e cinque cifre."
     tool: regex
+    argomenti: {espressione: '\{2\}.*\{5\}'}
+  - chiedi: "Elenca le righe di ~/Documents/registro.txt che iniziano con PROT seguito da un numero."
+    tool: [regex, grep]
   - chiedi: "Spiegami l'articolo 7 della legge 300/70"
     tool: cite_law
     argomenti: {reference: '7.*300/1970|7.*300 del 1970'}
