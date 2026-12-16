@@ -1,7 +1,8 @@
 """
-Server MCP "filescan": legge i file di testo senza modificarli.
+Server MCP "filescan": legge i file senza modificarli.
 
 Tool:
+  - leggi_documento: il contenuto di un documento (testo, PDF, Word), a pezzi;
   - grep: righe che contengono un testo, in un file o in una cartella (anche nelle
     sottocartelle), con numero di riga e righe di contorno;
   - regex: corrispondenze di un'espressione regolare in un file, con i gruppi;
@@ -16,7 +17,7 @@ Trasporto: stdio. Con stdio, stdout è riservato al protocollo: niente print(),
 i log vanno su stderr.
 """
 
-__version__ = "0.1.0"  # SemVer; l'host la legge all'avvio (serverInfo.version)
+__version__ = "0.2.0"  # SemVer; l'host la legge all'avvio (serverInfo.version)
 
 import fnmatch
 import inspect
@@ -24,10 +25,12 @@ import logging
 import os
 import re
 import sys
+import zipfile
 from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
 from typing import Annotated, NotRequired, TypedDict
+from xml.etree import ElementTree
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -51,6 +54,8 @@ MAX_FILE_BYTES = 20 * 1024 * 1024  # oltre, il file si salta (grep) o si rifiuta
 MAX_FILES = 5000  # file letti al massimo da un grep su una cartella
 MAX_LINE_CHARS = 300  # righe più lunghe si tagliano nel risultato
 MAX_MATCH_CHARS = 200
+PIECE_CHARS = 12_000  # testo di leggi_documento per volta: ~3.500 token su 16.384 di contesto
+WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SNIFF_BYTES = 8192  # un byte nullo qui dentro: file binario
 RESULTS_DEFAULT = 30
 RESULTS_MAX = 200
@@ -98,6 +103,16 @@ class RegexResult(TypedDict):
     distinte: int
     risultati: list[Match]
     troncato: bool
+
+
+class DocumentPiece(TypedDict):
+    file: str
+    testo: str
+    da: int
+    a: int
+    caratteri_totali: int
+    completo: bool  # False: c'è altro testo prima o dopo questo pezzo
+    nota: NotRequired[str]  # come leggere il resto
 
 
 class TokenInfo(TypedDict):
@@ -191,6 +206,90 @@ def limit_results(value: int) -> int:
     return max(1, min(value, RESULTS_MAX))
 
 
+# --------------------------------------------------------------------------- documento intero
+
+
+def read_pdf(path: Path) -> str:
+    import pypdfium2 as pdfium  # import lento: solo al primo PDF
+
+    try:
+        document = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as e:
+        raise FileScanError(f"{path.name}: PDF illeggibile o protetto da password.") from e
+    try:
+        text = "\n\n".join(page.get_textpage().get_text_bounded().strip() for page in document).strip()
+    finally:
+        document.close()
+    if not text:
+        raise FileScanError(f"{path.name} non contiene testo: probabilmente è una scansione.")
+    return text.replace("\r\n", "\n")
+
+
+def read_docx(path: Path) -> str:
+    """Testo dei paragrafi, tabelle comprese, nell'ordine del documento."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            info = archive.getinfo("word/document.xml")
+            if info.file_size > MAX_FILE_BYTES:
+                raise FileScanError(f"{path.name} è troppo grande.")
+            root = ElementTree.fromstring(archive.read(info))
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as e:
+        raise FileScanError(f"{path.name} non è un documento Word valido.") from e
+    breaks = {f"{WORD_NS}tab": "\t", f"{WORD_NS}br": "\n"}
+    return "\n".join(
+        "".join(node.text or "" if node.tag == f"{WORD_NS}t" else breaks.get(node.tag, "") for node in p.iter())
+        for p in root.iter(f"{WORD_NS}p")
+    ).strip()
+
+
+READERS = {".pdf": read_pdf, ".docx": read_docx}
+
+
+def read_document(path: Path) -> str:
+    reader = READERS.get(path.suffix.lower())
+    if reader is None:
+        return read_text(path)
+    if not path.is_file():
+        raise FileScanError(f"{path} non è un file.")
+    if path.stat().st_size > MAX_FILE_BYTES:
+        raise FileScanError(f"{path.name} è troppo grande (massimo {MAX_FILE_BYTES // 1_048_576} MB).")
+    return reader(path)
+
+
+def _piece(path: Path, start: int) -> DocumentPiece:
+    text = read_document(path)
+    if start and start >= len(text):
+        raise FileScanError(f"il documento ha {len(text)} caratteri: non c'è niente da {start} in poi.")
+    end = min(start + PIECE_CHARS, len(text))
+    if end < len(text):  # si taglia a fine riga, se ce n'è una non troppo indietro
+        newline = text.rfind("\n", start + PIECE_CHARS // 2, end)
+        end = newline + 1 if newline > 0 else end
+    piece = DocumentPiece(
+        file=str(path), testo=text[start:end], da=start, a=end,
+        caratteri_totali=len(text), completo=start == 0 and end == len(text),
+    )  # fmt: skip
+    if end < len(text):
+        piece["nota"] = f"È solo una parte: di' all'utente che il testo continua (da={end} per il seguito)."
+    return piece
+
+
+DocumentParam = Annotated[str, Field(description="Documento, scritto come lo dà l'utente (~ ammesso).")]
+StartParam = Annotated[int, Field(ge=0, description="Carattere da cui partire: 0 dall'inizio; per il seguito, `a`.")]
+
+
+def leggi_documento(file: DocumentParam, da: StartParam = 0) -> DocumentPiece:
+    """LEGGE il contenuto di un documento: testo, markdown, PDF, Word (docx). Usalo quando
+    l'utente vuole leggere, riassumere, spiegare un documento, conoscerne i punti principali o
+    sapere di cosa parla. Se è lungo ne restituisce una parte per volta. Per trovare dove
+    compare una parola usa grep; per elencare date, importi o altri dati usa regex."""
+    try:
+        path = resolve_path(file)
+        log.info("leggi_documento(%s, da=%d)", path, da)
+        return _piece(path, da)
+    except (FileScanError, OSError) as e:
+        raise ToolError(str(e)) from e
+
+
 # --------------------------------------------------------------------------- grep
 
 
@@ -247,9 +346,9 @@ def _grep(needle: str, target: Path, pattern: str, case_sensitive: bool, around:
     return result
 
 
-TextParam = Annotated[str, Field(description="Testo da cercare (non un'espressione regolare).")]
-PathParam = Annotated[str, Field(description="File o cartella in cui cercare, percorso assoluto.")]
-FileParam = Annotated[str, Field(description="File di testo, percorso assoluto.")]
+TextParam = Annotated[str, Field(description="Testo esatto: una sola parola distintiva; per una persona solo il cognome.")]
+PathParam = Annotated[str, Field(description="File o cartella, scritto come lo dà l'utente (~ ammesso).")]
+FileParam = Annotated[str, Field(description="File di testo, scritto come lo dà l'utente (~ ammesso).")]
 FilterParam = Annotated[
     str, Field(description="Solo i file con questo nome, con * e ?: es. '*.md', '*.txt', 'note*'.")
 ]
@@ -268,11 +367,12 @@ def grep(
     contorno: AroundParam = 0,
     max_risultati: LimitParam = RESULTS_DEFAULT,
 ) -> GrepResult:
-    """Cerca un testo nei file di testo (txt, md, csv, codice...) e restituisce le righe
-    che lo contengono, con file e numero di riga. Se `percorso` è una cartella cerca anche
-    nelle sottocartelle; `filtro` limita i nomi dei file (es. '*.md').
-    Usalo per trovare dove compare una parola, un nome o una frase. Per estrarre valori
-    con uno schema (date, importi, email) usa regex. PDF e documenti Office non sono testo."""
+    """Trova DOVE compare una parola nei file di testo: restituisce solo le righe che la
+    contengono, con file e numero di riga, non il documento. Usalo per "dove si parla di...",
+    "in quali file compare...", "c'è il nome...". Per una persona cerca solo il cognome: nome e
+    cognome possono essere invertiti. Con contorno=3 si vede il paragrafo. Una cartella si
+    cerca con le sottocartelle. Per leggere o riassumere usa leggi_documento.
+    Per elencare date, importi o altri dati usa regex. PDF e Office non sono testo."""
     try:
         target = resolve_path(percorso)
         log.info("grep(%r, %s, filtro=%s)", cerca, target, filtro)
@@ -330,9 +430,14 @@ def _regex(expression: str, path: Path, ignore_case: bool, multiline: bool, limi
     )  # fmt: skip
 
 
+# Niente barre rovesciate nell'esempio: i modelli piccoli non le raddoppiano nel JSON, e
+# l'engine scarta senza dirlo le chiamate con JSON non valido.
 ExpressionParam = Annotated[
     str,
-    Field(description=r"Espressione regolare Python, es. '\d{2}/\d{2}/\d{4}'. Con (?P<nome>...) i gruppi hanno un nome."),
+    Field(
+        description="Regex Python SENZA barre rovesciate: [0-9] per una cifra, [.] per un punto; "
+        "es. [0-9]{2}/[0-9]{2}/[0-9]{4}. Con (?P<nome>...) i gruppi hanno un nome."
+    ),
 ]
 IgnoreCaseParam = Annotated[bool, Field(description="true per ignorare maiuscole e minuscole.")]
 MultilineParam = Annotated[
@@ -347,10 +452,10 @@ def regex(
     multiriga: MultilineParam = False,
     max_risultati: LimitParam = RESULTS_DEFAULT,
 ) -> RegexResult:
-    """Applica un'espressione regolare a un file di testo e restituisce le corrispondenze
-    (con riga e gruppi), quante sono in tutto e quante diverse. Usalo per estrarre o
-    contare valori con uno schema: date, importi, email, codici, numeri di articolo.
-    Per cercare semplicemente una parola o una frase usa grep."""
+    """ELENCA tutti i dati di un certo tipo contenuti in un file di testo: date, importi, email,
+    telefoni, codici, articoli e leggi citati, con riga, gruppi e conteggio. Usalo per "elenca
+    tutte le...", "quali ... ci sono", "estrai...": quando si conosce la forma del dato ma non
+    il suo valore. Per cercare una parola precisa usa grep."""
     try:
         path = resolve_path(file)
         log.info("regex(%r, %s)", espressione, path)
@@ -418,8 +523,8 @@ def _token_info(path: Path) -> TokenInfo:
 
 def token_info(file: FileParam) -> TokenInfo:
     """Misura un file di testo: righe, parole, caratteri e token (contati con il tokenizer
-    del modello), e quanta parte del contesto del modello occuperebbe. Usalo prima di
-    leggere o far riassumere un file, per sapere se è troppo lungo."""
+    del modello), e quanta parte del contesto del modello occuperebbe. Usalo solo se l'utente
+    chiede quanto è lungo o quanti token occupa; per leggerlo usa leggi_documento."""
     try:
         path = resolve_path(file)
         log.info("token_info(%s)", path)
@@ -429,7 +534,7 @@ def token_info(file: FileParam) -> TokenInfo:
 
 
 # Descrizioni senza l'indentazione delle docstring: sono token in meno nel prompt.
-for _tool in (grep, regex, token_info):
+for _tool in (leggi_documento, grep, regex, token_info):
     mcp.tool(description=inspect.cleandoc(_tool.__doc__ or ""))(_tool)
 
 

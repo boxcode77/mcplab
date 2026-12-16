@@ -28,7 +28,10 @@
         "leggi_sentenza": "video",
         "cerca_giurisprudenza": "estratto"
       },
-      "enabled": true
+      "enabled": true,
+      "descriptions": {
+        "cite_law": "Recupera il testo ufficiale di un articolo di legge italiana o europea. Usalo sempre prima di dire cosa prevede una legge, anche quando è citata in un documento già letto: non rispondere a memoria.\nreference: \"art. NUMERO TIPO NUMERO/ANNO\", con l'anno di quattro cifre (se il testo dice /90 scrivi /1990). Il tipo è L., D.Lgs., D.L., D.P.R., c.c., c.p., Costituzione o GDPR.\nServe sempre il numero dell'articolo: se manca, chiedilo all'utente."
+      }
     },
     "markitdown": {
       "command": "../../mcp-servers/markitdown/.venv/bin/markitdown-mcp",
