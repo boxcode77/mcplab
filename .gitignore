@@ -15,6 +15,9 @@ mcp-servers/markitdown/
 # archivio del server memoria (dati personali, fuori dal repo)
 mcp-servers/memoria-srv/data/
 
+# modello GLiNER convertito (600 MB): si rigenera con modello.py
+mcp-servers/entita-srv/models/
+
 # eventuali istruzioni di Claude Code
 CLAUDE.md
 .claude/

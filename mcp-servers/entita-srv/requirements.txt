@@ -1,0 +1,5 @@
+mcp>=2,<3
+pydantic>=2
+pypdfium2>=4.30
+# versione fissata: modello.py completa e corregge parti di questo pacchetto
+mlx-gliner2==0.1.1

@@ -73,6 +73,16 @@
         "FILE_ROOTS": "~/Documents:~/Downloads:~/Desktop:~/development"
       },
       "enabled": true
+    },
+    "entita": {
+      "command": "../../mcp-servers/entita-srv/.venv/bin/python",
+      "args": [
+        "../../mcp-servers/entita-srv/server-entita.py"
+      ],
+      "env": {
+        "FILE_ROOTS": "~/Documents:~/Downloads:~/Desktop:~/development"
+      },
+      "enabled": true
     }
   },
   "actions": {
