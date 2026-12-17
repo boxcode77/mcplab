@@ -17,7 +17,7 @@ Trasporto: stdio. Con stdio, stdout è riservato al protocollo: niente print(),
 i log vanno su stderr.
 """
 
-__version__ = "0.2.0"  # SemVer; l'host la legge all'avvio (serverInfo.version)
+__version__ = "0.2.1"  # SemVer; l'host la legge all'avvio (serverInfo.version)
 
 import fnmatch
 import inspect
@@ -281,7 +281,7 @@ def leggi_documento(file: DocumentParam, da: StartParam = 0) -> DocumentPiece:
     """LEGGE il contenuto di un documento: testo, markdown, PDF, Word (docx). Usalo quando
     l'utente vuole leggere, riassumere, spiegare un documento, conoscerne i punti principali o
     sapere di cosa parla. Se è lungo ne restituisce una parte per volta. Per trovare dove
-    compare una parola usa grep; per elencare date, importi o altri dati usa regex."""
+    compare una parola usa grep."""
     try:
         path = resolve_path(file)
         log.info("leggi_documento(%s, da=%d)", path, da)
@@ -372,7 +372,7 @@ def grep(
     "in quali file compare...", "c'è il nome...". Per una persona cerca solo il cognome: nome e
     cognome possono essere invertiti. Con contorno=3 si vede il paragrafo. Una cartella si
     cerca con le sottocartelle. Per leggere o riassumere usa leggi_documento.
-    Per elencare date, importi o altri dati usa regex. PDF e Office non sono testo."""
+    PDF e Office non sono testo."""
     try:
         target = resolve_path(percorso)
         log.info("grep(%r, %s, filtro=%s)", cerca, target, filtro)
@@ -436,7 +436,7 @@ ExpressionParam = Annotated[
     str,
     Field(
         description="Regex Python SENZA barre rovesciate: [0-9] per una cifra, [.] per un punto; "
-        "es. [0-9]{2}/[0-9]{2}/[0-9]{4}. Con (?P<nome>...) i gruppi hanno un nome."
+        "es. [A-Z]{2}-[0-9]{4}. Con (?P<nome>...) i gruppi hanno un nome."
     ),
 ]
 IgnoreCaseParam = Annotated[bool, Field(description="true per ignorare maiuscole e minuscole.")]
@@ -452,10 +452,10 @@ def regex(
     multiriga: MultilineParam = False,
     max_risultati: LimitParam = RESULTS_DEFAULT,
 ) -> RegexResult:
-    """ELENCA tutti i dati di un certo tipo contenuti in un file di testo: date, importi, email,
-    telefoni, codici, articoli e leggi citati, con riga, gruppi e conteggio. Usalo per "elenca
-    tutte le...", "quali ... ci sono", "estrai...": quando si conosce la forma del dato ma non
-    il suo valore. Per cercare una parola precisa usa grep."""
+    """ESTRAE da un file di testo tutto ciò che corrisponde a un PATTERN SPECIFICO, con riga,
+    gruppi e conteggio. Usalo solo quando l'utente descrive la forma di ciò che cerca (es. sigle
+    come AB-1234, "tre lettere e quattro cifre") o dà un'espressione regolare.
+    Per cercare una parola precisa usa grep."""
     try:
         path = resolve_path(file)
         log.info("regex(%r, %s)", espressione, path)
